@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import json
 import os
-import re
 import time
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -168,7 +167,7 @@ def _main() -> int:
         # The employee list can omit shift times. SchoolKnot's read-only staff
         # profile calls this endpoint to populate Shift Timings.
         timing_count = 0
-        shape_keys, shape_days, shape_varies = set(), set(), False
+        timings_vary = False
         for staff_id, source in staff_timing_sources.items():
             employee_id = source.get("employee_id")
             school_id = source.get("school_id")
@@ -193,10 +192,7 @@ def _main() -> int:
             # A staff profile's timing endpoint returns its applicable weekly
             # schedule in weekDetails. Keep only the two verified raw fields.
             rows = [item for item in details if isinstance(item, dict)]
-            shape_keys.update(key for item in rows for key in item if re.fullmatch(r"[A-Za-z_]{1,30}", key))
-            shape_days.update(f"{key}={value}" for item in rows for key, value in item.items()
-                              if "day" in key.casefold() and re.fullmatch(r"[A-Za-z]{2,9}|[0-7]", str(value)))
-            shape_varies = shape_varies or len({(item.get("login_time"), item.get("logout_time")) for item in rows
+            timings_vary = timings_vary or len({(item.get("login_time"), item.get("logout_time")) for item in rows
                                                 if item.get("login_time") and item.get("logout_time")}) > 1
             valid = next((item for item in details if isinstance(item, dict) and
                           str(item.get("login_time") or "").strip() and
@@ -211,7 +207,9 @@ def _main() -> int:
         if not timing_count and not any(item["source_login_time"] for item in staff_records.values()):
             raise SystemExit("SchoolKnot staff profiles returned no usable shift timing records.")
 
-        print("Timing fields:", sorted(shape_keys), sorted(shape_days), "differs by day:", shape_varies)
+        # SchoolKnot repeats one shift for every day. Say so if that ever changes.
+        if timings_vary:
+            print("::warning::SchoolKnot now returns different shift timings by day; only the first is imported.")
         browser.close()
 
     output_dir = Path("output")
