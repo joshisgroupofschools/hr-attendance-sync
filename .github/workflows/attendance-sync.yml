@@ -1,0 +1,72 @@
+name: Attendance sync
+
+on:
+  workflow_dispatch:
+    inputs:
+      start_date:
+        description: First date (YYYY-MM-DD); blank uses the configured start
+        required: false
+        type: string
+        default: ''
+      end_date:
+        description: Last date (YYYY-MM-DD); blank uses today
+        required: false
+        type: string
+        default: ''
+  schedule:
+    # UTC. Every run also re-reads the two previous days.
+    - cron: '17 2,5,8,11,14 * * *'
+    - cron: '47 3,6,9,12,15 * * *'
+    # Full history replay; must match HISTORY_CRON in sync_range.py.
+    - cron: '32 13 * * *'
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: attendance-sync
+  cancel-in-progress: false
+
+jobs:
+  attendance-sync:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Install the browser
+        run: |
+          python -m pip install --disable-pip-version-check -r requirements.txt
+          python -m playwright install --with-deps --only-shell chromium
+      - name: Check helpers
+        run: python -m unittest discover -s tests
+      - name: Choose dates
+        id: range
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          SCHEDULE_CRON: ${{ github.event.schedule }}
+          REQUESTED_START_DATE: ${{ inputs.start_date }}
+          REQUESTED_END_DATE: ${{ inputs.end_date }}
+          CONFIGURED_START_DATE: ${{ vars.HR_ATTENDANCE_START_DATE }}
+        run: python sync_range.py >> "$GITHUB_OUTPUT"
+      - name: Read attendance
+        env:
+          SCHOOLKNOT_USERNAME: ${{ secrets.SCHOOLKNOT_USERNAME }}
+          SCHOOLKNOT_PASSWORD: ${{ secrets.SCHOOLKNOT_PASSWORD }}
+          SCHOOLKNOT_ATTENDANCE_URL: ${{ secrets.SCHOOLKNOT_ATTENDANCE_URL }}
+          HR_ATTENDANCE_START_DATE: ${{ steps.range.outputs.start_date }}
+          HR_ATTENDANCE_END_DATE: ${{ steps.range.outputs.end_date }}
+        run: python extract_schoolknot_attendance.py
+      - name: Send to the private importer
+        env:
+          HR_APPS_SCRIPT_URL: ${{ secrets.HR_APPS_SCRIPT_URL }}
+        run: python send_snapshot.py
+      - name: Remove temporary data
+        if: always()
+        run: rm -rf output
