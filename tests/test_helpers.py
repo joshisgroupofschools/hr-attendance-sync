@@ -83,7 +83,7 @@ class ExtractorHelperTests(unittest.TestCase):
         self.assertEqual(timing_sources["TEST-003"], {"employee_id": "internal-3", "school_id": "school-1"})
 
     def test_late_evening_run_still_syncs_the_school_day(self):
-        cron = "7,27,47 0-16 * * *"
+        cron = "35 0,4,6,8,10,14,16,18,20,22 * * *"
         self.assertEqual(choose_range(datetime(2026, 12, 22, 2, 49), "schedule", cron, "2026-12-01"),
                          ("2026-12-19", "2026-12-21"))
         self.assertEqual(choose_range(datetime(2026, 12, 2, 13, 0), "schedule", cron, "2026-12-01"),

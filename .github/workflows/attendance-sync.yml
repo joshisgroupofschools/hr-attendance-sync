@@ -15,9 +15,14 @@ on:
         default: ''
   schedule:
     # UTC. Every run also re-reads the two previous days.
-    # Every 20 minutes from 5:37 am to 10:17 pm in India, then once an hour.
-    - cron: '7,27,47 0-16 * * *'
-    - cron: '17 17-23 * * *'
+    # India: 8:15, 8:30, 8:45 am and 3:45, 4:05, 4:20, 5:20, 5:35 pm.
+    - cron: '45 2 * * *'
+    - cron: '0,15 3 * * *'
+    - cron: '15,50 10 * * *'
+    - cron: '50 11 * * *'
+    - cron: '5 12 * * *'
+    # India: about every two hours at the other times (and 4:05 pm).
+    - cron: '35 0,4,6,8,10,14,16,18,20,22 * * *'
     # Full history replay; must match HISTORY_CRON in sync_range.py.
     - cron: '32 13 * * *'
 
